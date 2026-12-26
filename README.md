@@ -1,133 +1,62 @@
-# 🧠 AI-Assisted Airline Customer Support System  
-### Real-Time Complaint Detection & Auto-Response using Kafka, Spark, Flask, and Deep Learning  
+# Airline complaint detection with Kafka and Spark
 
----
+A delayed flight and a missing bag can both prompt a negative message. A support team needs to know **what went wrong** to decide who should handle it. This prototype flags complaints, classifies them into eight categories and passes the results to a ticket and reply service.
 
-## 🚀 Overview  
+**[Streaming job](Codes/modular/source/Engine_SparkJob.py)** · **[Classifier notebook](Codes/modular/notebook/MulticlassTwitterComplaint.ipynb)** · **[Reply service](Codes/modular/source/Engine_API.py)**
 
-This project presents an **AI-driven real-time airline customer support system** that automatically detects, classifies, and responds to customer complaints on **Twitter**.  
-It combines **Big Data streaming (Kafka + Spark)**, **Deep Learning (LSTM)**, and **NLP techniques** to build an end-to-end **intelligent auto-reply pipeline**.
+## One message through the system
 
-The system listens to live tweets, processes them in real time, classifies sentiment and complaint type, and replies automatically via a REST API — simulating a **real-time AI support agent**.
+> “My flight landed yesterday, but my bag still hasn’t arrived.”
 
-<p align="center">
-  <br><em>Figure 1: Web Interface of AI-Assisted Customer Support</em>
-</p>
-<img width="2047" height="651" alt="image" src="https://github.com/user-attachments/assets/c31781f3-cfbf-4a75-967a-d27e80f703c1" />
+| Stage | Illustrative result |
+| --- | --- |
+| Complaint detection | Complaint |
+| Category | `Baggage Issue` |
+| Response | A template acknowledges the complaint and includes a ticket ID. |
 
+This is a synthetic example. The [reply implementation](Codes/modular/source/MLPipeline/ReplyTweets.py) uses a fixed template across categories. The classifier supplies a label for tracking and analysis.
 
----
+## Streaming architecture
 
-## 🧭 Table of Contents
+![Kafka delivers messages to Spark. Two LSTM models classify the text and an entity extractor adds context. A Flask service handles replies and Spark writes enriched records to Kafka.](airline-flow.svg)
 
-- [Overview](#-overview)
-- [Architecture](#-architecture)
-- [Methodology](#-methodology)
-- [Results](#-results)
-- [Tech Stack](#-tech-stack)
-- [Setup Instructions](#-setup-instructions)
-- [Sample Outputs](#-sample-outputs)
-- [Folder Structure](#-folder-structure)
-- [Research Contribution](#-research-contribution)
-- [Future Scope](#-future-scope)
-- [Author](#-author)
-- [Acknowledgments](#-acknowledgments)
+1. **Ingest.** The [producer](Codes/modular/source/Engine_Kafka.py) sends airline mentions to the Kafka topic `tweet-data`.
+2. **Classify.** [Spark Structured Streaming](Codes/modular/source/Engine_SparkJob.py) parses each record and runs three operations on its text. A binary classifier checks for a complaint, a second model assigns a category and an entity extractor identifies names.
+3. **Respond.** The [Flask endpoint](Codes/modular/source/Engine_API.py) passes the request to the reply handler. With a configured account, this code can post a public reply.
+4. **Record.** Spark writes the enriched record to the Kafka topic `sink-data`. The job specifies a 30-second processing trigger.
 
----
+## Explore the models
 
-## 🏗️ Architecture  
+| Question | Code to inspect |
+| --- | --- |
+| How does the system distinguish complaints from other messages? | [Binary classification notebook](Codes/modular/notebook/BinaryCLassificationKeras.ipynb) |
+| How are the two LSTM networks defined? | [Keras model definitions](Codes/modular/source/MLPipeline/ModelStruct.py) |
+| Which eight categories can the model predict? | [Label mapping and inference](Codes/modular/source/MLPipeline/MulticlassComplainInference.py) |
+| How does the system extract named entities? | [Entity recognition notebook](Codes/modular/notebook/Named_Entity_Recognition.ipynb) |
 
-<p align="center">
-  <br><em>Figure 2: Overall System Architecture – Kafka + Spark + LSTM + Flask</em>
-</p>
-<img width="1202" height="714" alt="image" src="https://github.com/user-attachments/assets/65ae5322-0647-4b4b-bdd4-035302105953" />
+## Review the project locally
 
+Run these commands from a terminal to check the project layout and list the bundled model files. This step uses only the shell and requires no API keys.
 
+```bash
+git clone https://github.com/CodeOfGodMaster/Intelligent-Auto-Reply-System-with-Kafka-and-Spark.git
+cd Intelligent-Auto-Reply-System-with-Kafka-and-Spark/Codes/modular
+ls notebook
+ls output/model_binaryclass output/model_multiclass
+```
 
-### 🔹 Architecture Description
+For a walkthrough, open the binary classification notebook first, then the multiclass notebook. Compare the eight output units in the second network with the eight labels in the inference code.
 
-1. **Data Source**  
-   - Tweets are collected from **Kaggle Airline Sentiment Dataset** and **Twitter Live Stream** using Tweepy.  
-   - Data is published to Kafka topics (`tweet-data`).  
+### Integration requirements
 
-2. **Streaming Pipeline**  
-   - **Apache Spark Structured Streaming** consumes Kafka data for real-time analysis.  
-   - Text preprocessing: contraction expansion, stopword removal, lemmatization.  
+- The [module notes](Codes/modular/README.md) and [dependency list](Codes/modular/requirements.txt) describe the original environment. Check Python, Spark, Kafka connector and Keras compatibility before running the older code.
+- Configure the broker and service addresses in `source/MLPipeline/References.py`. The streaming job needs Kafka, the model files and a reachable reply service.
+- For an offline integration test, use synthetic messages and a local mock reply endpoint. Keep live posting disabled. Before enabling external delivery, validate the complaint flag explicitly and prevent duplicate replies when Spark retries a batch.
+- The original Twitter integration uses legacy APIs. Check current API access and client compatibility before connecting an account. Supply credentials through the runtime environment and keep them out of source control.
 
-3. **Model Inference**  
-   - **Sentiment Classifier (LSTM)** — detects sentiment polarity.  
-   - **Complaint Classifier (LSTM + LDA)** — identifies the complaint category (e.g., seating, service, baggage).  
-   - **Entity Recognition (NER)** — extracts airline and location references.  
+<details>
+<summary>Original project interface and design notes</summary>
 
-4. **Response Engine (Flask API)**  
-   - Flask handles REST requests and sends automatic replies via **Tweepy** API.  
+[Interface screenshot](https://github.com/user-attachments/assets/c31781f3-cfbf-4a75-967a-d27e80f703c1) · [Original design](https://github.com/user-attachments/assets/65ae5322-0647-4b4b-bdd4-035302105953) · [Methodology](https://github.com/user-attachments/assets/03caa9ab-3a21-4221-9f33-44f16e8ec1e5)
 
-5. **Storage & Traceability**  
-   - Classified tweets and replies are stored in **Amazon S3 (Parquet)** for analytics and audits.  
-
----
-
-## 🧠 Methodology  
-
-<p align="center">
-  <br><em>Figure 3: Methodology Flow – From Preprocessing to Auto-Response</em>
-</p>
-<img width="1490" height="1256" alt="image" src="https://github.com/user-attachments/assets/03caa9ab-3a21-4221-9f33-44f16e8ec1e5" />
-
-
-### 🔹 Step-by-Step Flow
-
-1. **Data Preprocessing**
-   - Expanded contractions & abbreviations  
-   - Removed URLs, hashtags, and digits  
-   - Lemmatized text for uniform representation  
-
-2. **Embedding Generation**
-   - Dense word vector representations using **Keras Tokenizer**  
-
-3. **Modeling**
-   - **Sentiment Classifier:** Embedding → LSTM (128 units) → Dense(2)  
-   - **Complaint Classifier:** Embedding → LSTM (100 units) → Dense(8)  
-
-4. **Response Generation**
-   - Flask API composes contextual replies  
-   - Each response tagged with a **unique Ticket ID**  
-
-5. **Storage & Traceability**
-   - Stored in S3 for reporting & downstream analytics  
-
----
-
-## ⚙️ AWS Streaming Lifecycle  
-
-Apache Kafka → Spark Structured Streaming → LSTM Classification
-↓ ↓
-Flask API ↔ Tweepy → Auto Tweet Reply → Amazon S3 Storage
-
----
-
-## 📊 Results  
-
-### 🔸 Model Performance
-
-| Metric | Sentiment Model | Complaint Classifier |
-|:-------|:----------------:|:--------------------:|
-| **Accuracy** | 85.2% | 80.5% |
-| **Macro F1 Score** | 0.846 | 0.792 |
-| **Latency** | 2.8 – 3.1 sec/tweet | ✅ Real-Time |
-| **Throughput** | ~1000 tweets/min | ✅ Scalable |
-
-
-## 🧩 Tech Stack  
-
-| Layer | Tools / Frameworks |
-|:------|:-------------------|
-| **Programming** | Python (PySpark, Flask) |
-| **Data Stream** | Apache Kafka, Spark Streaming |
-| **ML / DL** | TensorFlow, Keras (LSTM) |
-| **NLP** | NLTK, Text Embedding |
-| **Storage** | Amazon S3 (Parquet) |
-| **Deployment** | AWS EC2, Flask API |
-| **Version Control** | Git, GitHub |
-
----
+</details>
