@@ -66,11 +66,11 @@ class References:
     # PARC_PATH = "./parc_sample"
 
     # Insert your credentials for Tweet
-    access_token = "1412669800707330048-Axh3xFxNAYbSt7t7XnBEW7QIprLk0y"
-    access_secret = "Zrzl6n5pkGzgiSBesIOooGwVqW6AHCEXmGGRXUw1bgMmt"
+    access_token = ""
+    access_secret = ""
 
-    consumer_key = "PA4SD4sL3OK4RewfUGR5I58tj"
-    consumer_secret = "reDTNpU61whECGlWrZn0WERs5s1O7EdBSB0TdsG7VEDuz1Ybzz"
+    consumer_key = ""
+    consumer_secret = ""
 
     TRACK_TWEET = "projectpro_test"
 
